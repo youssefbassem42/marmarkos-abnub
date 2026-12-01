@@ -44,10 +44,18 @@ def assert_writer(actor: User) -> None:
 
 
 def assert_can_manage(actor: User, post: BlogPost) -> None:
-    """BR-62: the author, an admin, or a servant may manage the post."""
+    """BR-62: only the author of the post may manage it.
+
+    The old rule let an admin or a servant change the post of another
+    one. The owner changed it: the post belongs to the one who wrote
+    it, and nobody else touches it - not another admin, not another
+    servant. The right to **write** a post stays with the servants and
+    the admins (BR-61); the right to **change** a post belongs to its
+    author alone.
+    """
     assert_writer(actor)
-    if actor.id != post.author_id and actor.role.name not in (RoleName.ADMIN, RoleName.SERVANT):
-        raise ForbiddenError("Only the author, an admin, or a servant may manage this post")
+    if actor.id != post.author_id:
+        raise ForbiddenError("Only the author of this post may manage it")
 
 
 def _as_utc(value: datetime) -> datetime:

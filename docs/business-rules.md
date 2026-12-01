@@ -279,7 +279,7 @@ number.
 | Identifier | The rule | Where it lives |
 |---|---|---|
 | `BR-61` | Only an admin or a servant may write a blog post; a member may read and comment but may not write | `app/modules/blog/application/commands/post_commands.py` |
-| `BR-62` | The author of a post, an admin, or a servant may update or delete that post | `app/modules/blog/application/commands/post_commands.py` |
+| `BR-62` | The post belongs to the one who wrote it: **only its author** may edit, publish, schedule, archive or remove it - another admin and another servant may read it (the administration sees every post) but may not change it; the right to **write** a post stays with the servants and the admins (BR-61) | `app/modules/blog/application/commands/post_commands.py` |
 | `BR-63` | A post whose publication date is in the future stays `DRAFT` until the shared scheduler publishes it; a past date publishes the post at once | `app/modules/blog/application/commands/post_commands.py` |
 | `BR-64` | The member-facing list and detail expose published posts only; a draft, scheduled, or archived post is hidden | `app/modules/blog/application/queries/post_queries.py` |
 | `BR-65` | Deleting a blog post is soft: its status becomes `ARCHIVED`, the row remains, and the member-facing answers never show it | `app/modules/blog/application/commands/post_commands.py` |

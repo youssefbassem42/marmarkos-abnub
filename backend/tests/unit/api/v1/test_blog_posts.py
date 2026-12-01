@@ -205,9 +205,13 @@ async def test_servant_can_write_but_member_cannot(client: AsyncClient, db_engin
     assert member_list.json()["items"] == []
 
 
-async def test_the_author_admin_and_servant_can_update_but_a_member_cannot(
-    client: AsyncClient, db_engine
-) -> None:
+async def test_only_the_author_may_update_the_post(client: AsyncClient, db_engine) -> None:
+    """BR-62: the post belongs to the one who wrote it.
+
+    The old rule let an admin or a servant change the post of another
+    one; the owner changed it: nobody touches the post of another one,
+    not even another admin.
+    """
     author = await _auth_headers(
         client,
         db_engine,
@@ -237,12 +241,15 @@ async def test_the_author_admin_and_servant_can_update_but_a_member_cannot(
     assert by_author.status_code == 200, by_author.text
     assert by_author.json()["title"] == "تعديل صاحب الموضوع"
 
+    # Another admin may read the post (the administration sees every
+    # post) but may not change it.
     by_admin = await client.patch(
         f"{PUBLIC_URL}/{post_id}",
         json={"excerpt": "تعديل الإدارة"},
         headers=admin,
     )
-    assert by_admin.status_code == 200, by_admin.text
+    assert by_admin.status_code == 403, by_admin.text
+    assert by_admin.json()["detail"]["code"] == "forbidden"
 
     by_member = await client.patch(
         f"{PUBLIC_URL}/{post_id}",
@@ -250,6 +257,75 @@ async def test_the_author_admin_and_servant_can_update_but_a_member_cannot(
         headers=member,
     )
     assert by_member.status_code == 403
+
+
+async def test_only_the_author_may_archive_publish_schedule_or_purge_a_post(
+    client: AsyncClient, db_engine
+) -> None:
+    """BR-62: every action of a post belongs to the one who wrote it."""
+    author = await _auth_headers(
+        client,
+        db_engine,
+        email="blog-owner-actions@example.com",
+        role=RoleName.SERVANT,
+    )
+    other_admin = await _auth_headers(
+        client,
+        db_engine,
+        email="blog-other-admin-actions@example.com",
+        role=RoleName.ADMIN,
+    )
+    created = await _create_post(client, author, title="موضوع صاحب الموضوع")
+    post_id = str(created["id"])
+
+    tomorrow = datetime.now(UTC) + timedelta(days=1)
+
+    refused_edit = await client.patch(
+        f"{PUBLIC_URL}/{post_id}",
+        json={"title": "تعديل غير مسموح"},
+        headers=other_admin,
+    )
+    assert refused_edit.status_code == 403, refused_edit.text
+
+    refused_publish = await client.post(
+        f"{PUBLIC_URL}/{post_id}/publish",
+        headers=other_admin,
+    )
+    assert refused_publish.status_code == 403, refused_publish.text
+
+    refused_schedule = await client.post(
+        f"{PUBLIC_URL}/{post_id}/schedule",
+        json={"published_at": tomorrow.isoformat()},
+        headers=other_admin,
+    )
+    assert refused_schedule.status_code == 403, refused_schedule.text
+
+    refused_archive = await client.delete(
+        f"{PUBLIC_URL}/{post_id}",
+        headers=other_admin,
+    )
+    assert refused_archive.status_code == 403, refused_archive.text
+
+    refused_purge = await client.delete(
+        f"{PUBLIC_URL}/{post_id}/permanent",
+        headers=other_admin,
+    )
+    assert refused_purge.status_code == 403, refused_purge.text
+
+    # The post is untouched: it is still a draft of its author.
+    still_there = await client.get(f"{PUBLIC_URL}/{post_id}", headers=author)
+    assert still_there.status_code == 200, still_there.text
+    assert still_there.json()["status"] == "DRAFT"
+    assert still_there.json()["title"] == "موضوع صاحب الموضوع"
+
+    # The author may do all of it.
+    published = await client.post(
+        f"{PUBLIC_URL}/{post_id}/publish",
+        headers=author,
+    )
+    assert published.status_code == 200, published.text
+    archived = await client.delete(f"{PUBLIC_URL}/{post_id}", headers=author)
+    assert archived.status_code == 204, archived.text
 
 
 async def test_a_past_date_publishes_the_post_at_once(client: AsyncClient, db_engine) -> None:
