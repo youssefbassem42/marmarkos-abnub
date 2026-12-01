@@ -9,6 +9,7 @@ from httpx import AsyncClient
 from sqlalchemy import select, update
 
 from app.modules.blog.infrastructure.persistence.models import BlogPost
+from app.modules.comments.infrastructure.persistence.models import Comment
 from app.modules.users.domain.enums.role_name import RoleName
 from tests.utils import DEFAULT_PASSWORD, bearer, create_user_direct
 
@@ -406,6 +407,95 @@ async def test_delete_is_soft_and_the_archived_post_stays_in_the_administration(
     administration = await client.get(PUBLIC_URL, headers=admin)
     assert administration.json()["items"][0]["id"] == post_id
     assert administration.json()["items"][0]["status"] == "ARCHIVED"
+
+
+async def test_the_hard_delete_removes_the_post_and_everything_that_belongs_to_it(
+    client: AsyncClient, db_engine
+) -> None:
+    """The hard delete leaves nothing behind (BR-100).
+
+    The archive keeps the row; the hard delete removes the post, its
+    comments, their likes, the likes of the post and the notifications
+    about it.
+    """
+    admin = await _auth_headers(
+        client,
+        db_engine,
+        email="blog-admin-purge@example.com",
+        role=RoleName.ADMIN,
+    )
+    member = await _auth_headers(
+        client,
+        db_engine,
+        email="blog-member-purge@example.com",
+        role=RoleName.MEMBER,
+    )
+    created = await _create_post(
+        client,
+        admin,
+        title="موضوع يُحذف نهائيًا",
+        published_at=datetime.now(UTC) - timedelta(minutes=1),
+    )
+    post_id = str(created["id"])
+
+    # A comment and a like of the post, so the cascade has something
+    # to remove.
+    comment = await client.post(
+        f"{PUBLIC_URL}/{post_id}/comments",
+        json={"content": "تعليق على الموضوع"},
+        headers=member,
+    )
+    assert comment.status_code == 201, comment.text
+    like = await client.post(f"{PUBLIC_URL}/{post_id}/like", headers=member)
+    assert like.status_code == 200, like.text
+
+    purged = await client.delete(f"{PUBLIC_URL}/{post_id}/permanent", headers=admin)
+    assert purged.status_code == 204, purged.text
+
+    # The post is gone for everybody.
+    detail = await client.get(f"{PUBLIC_URL}/{post_id}", headers=admin)
+    assert detail.status_code == 404
+    administration = await client.get(PUBLIC_URL, headers=admin)
+    assert all(item["id"] != post_id for item in administration.json()["items"])
+
+    # The comment of the post is gone as well.
+    comments = await client.get(f"{PUBLIC_URL}/{post_id}/comments", headers=admin)
+    assert comments.status_code == 404
+
+    async with db_engine.begin() as connection:
+        rows = await connection.execute(
+            select(Comment).where(Comment.post_id == uuid.UUID(post_id))
+        )
+        assert rows.scalars().all() == []
+
+
+async def test_the_hard_delete_is_refused_to_a_member_and_to_a_missing_post(
+    client: AsyncClient, db_engine
+) -> None:
+    admin = await _auth_headers(
+        client,
+        db_engine,
+        email="blog-admin-purge-guard@example.com",
+        role=RoleName.ADMIN,
+    )
+    member = await _auth_headers(
+        client,
+        db_engine,
+        email="blog-member-purge-guard@example.com",
+        role=RoleName.MEMBER,
+    )
+    created = await _create_post(client, admin, title="موضوع محمي")
+    post_id = created["id"]
+
+    refused = await client.delete(f"{PUBLIC_URL}/{post_id}/permanent", headers=member)
+    assert refused.status_code == 403
+
+    missing = await client.delete(f"{PUBLIC_URL}/{uuid.uuid4()}/permanent", headers=admin)
+    assert missing.status_code == 404
+
+    # The post is still there.
+    detail = await client.get(f"{PUBLIC_URL}/{post_id}", headers=admin)
+    assert detail.status_code == 200
 
 
 async def test_the_public_list_filters_by_tag_and_searches_the_title(

@@ -20,6 +20,7 @@ from app.modules.blog.application.commands.post_commands import (
     create_post,
     delete_post,
     publish_post,
+    purge_post,
     schedule_post,
     update_post,
 )
@@ -297,6 +298,28 @@ async def patch_blog_post(
     await update_post(uow, actor, post_id, payload)
     await uow.commit()
     return await _admin_response(uow, post_id)
+
+
+@router.delete(
+    "/blog/posts/{post_id}/permanent",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_model=None,
+    responses=_MANAGER_FAILURES,
+)
+async def purge_blog_post(
+    post_id: UUID,
+    actor: BlogManager,
+    uow: _UoW,
+) -> Response:
+    """Remove a post and everything that belongs to it; this cannot be undone.
+
+    The archive (the ordinary delete) keeps the row; this route does
+    not: the comments of the post, its likes and the notifications
+    about it go with it (BR-100).
+    """
+    await purge_post(uow, actor, post_id)
+    await uow.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete(

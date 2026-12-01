@@ -223,6 +223,37 @@ async def delete_post(uow: UnitOfWork, actor: User, post_id: uuid.UUID) -> BlogP
     return post
 
 
+async def purge_post(uow: UnitOfWork, actor: User, post_id: uuid.UUID) -> None:
+    """Remove a post and everything that belongs to it (BR-100).
+
+    The archive keeps the row and the history of the post; the hard
+    delete does not. The comments of the post, their likes, the likes
+    of the post and its categories go with it (the schema cascades),
+    and the notifications about it are removed as well - a member must
+    not find a notification that points at a post that does not exist
+    any more. The audit trail keeps the record of the deletion.
+
+    The pictures of the post stay in the storage of the provider: the
+    platform keeps their addresses and not their identity there, so it
+    cannot delete them (and a picture of another post may share the
+    same file).
+    """
+    assert_writer(actor)
+    post = await uow.blog_posts.get_by_id(post_id)
+    if post is None:
+        raise NotFoundError("Post not found")
+    assert_can_manage(actor, post)
+    await _audit(
+        uow,
+        actor,
+        "blog_post.purge",
+        post,
+        metadata={"title": post.title, "author_id": str(post.author_id)},
+    )
+    await uow.notifications.delete_about_post(post_id)
+    await uow.blog_posts.delete(post)
+
+
 async def publish_post(uow: UnitOfWork, actor: User, post_id: uuid.UUID) -> BlogPost:
     """Publish a post immediately; a scheduled post loses its future date."""
     assert_writer(actor)

@@ -108,3 +108,13 @@ class BlogPostRepository:
 
             post.published_at = now_utc()
         await self._session.flush()
+
+    async def delete(self, post: BlogPost) -> None:
+        """Remove the row of a post and everything that belongs to it.
+
+        The comments of the post, their likes, the likes of the post
+        and its categories go with it (the schema cascades), so the
+        hard delete leaves nothing behind (BR-100).
+        """
+        await self._session.delete(post)
+        await self._session.flush()

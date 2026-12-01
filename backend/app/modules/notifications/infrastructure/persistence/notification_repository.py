@@ -9,7 +9,7 @@ and is joined per acting user. Ordering is always
 import uuid
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -220,3 +220,15 @@ class NotificationRepository:
         if since is not None:
             return and_(conditions, Notification.created_at >= since)
         return conditions
+
+    async def delete_about_post(self, post_id: uuid.UUID) -> int:
+        """Remove the notifications that talk about a blog post.
+
+        The hard delete of a post removes what belongs to it, and a
+        notification that points at a post that does not exist any more
+        is noise in the inbox of every member who received it.
+        """
+        result = await self._session.execute(
+            delete(Notification).where(Notification.data["post_id"].astext == str(post_id))
+        )
+        return int(getattr(result, "rowcount", 0) or 0)
