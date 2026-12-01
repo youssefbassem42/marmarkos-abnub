@@ -46,6 +46,15 @@ describe("the footer", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("makes the logo the way back to the landing page", () => {
+    renderPage(<Footer />);
+
+    const logo = screen.getByRole("link", {
+      name: "العودة إلى الصفحة الرئيسية",
+    });
+    expect(logo).toHaveAttribute("href", "/");
+  });
+
   it("keeps Facebook only in the social part", () => {
     renderPage(<Footer />);
 

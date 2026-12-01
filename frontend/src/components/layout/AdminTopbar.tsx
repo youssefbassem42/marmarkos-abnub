@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, House } from "lucide-react";
 import { NotificationBell } from "@/modules/notifications/components/NotificationBell";
 
 import { ThemeToggle } from "./ThemeToggle";
@@ -74,6 +74,20 @@ export function AdminTopbar({
         </div>
 
         <div className="ms-auto flex items-center gap-2">
+          {/*
+            The way back to the site: the administration is a corner of
+            the platform, not its home. The link is an anchor, so it can
+            be opened in a new tab.
+          */}
+          <Link
+            to="/"
+            aria-label={t("backToLanding")}
+            title={t("backToLanding")}
+            className="focus-ring inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink transition-colors hover:bg-secondary"
+          >
+            <House className="h-5 w-5" aria-hidden="true" />
+          </Link>
+
           <NotificationBell to="/admin/notifications" />
 
           <ThemeToggle className="hidden sm:inline-flex" />

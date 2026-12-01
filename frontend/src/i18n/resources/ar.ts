@@ -226,6 +226,7 @@ export const ar = {
       toDark: "التبديل إلى الوضع الداكن",
     },
     back: "رجوع",
+    backToLanding: "العودة إلى الصفحة الرئيسية",
     cancel: "إلغاء",
     confirm: "تأكيد",
     delete: "حذف",

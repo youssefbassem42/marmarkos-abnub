@@ -1,4 +1,4 @@
-import { NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   BarChart3,
@@ -162,7 +162,17 @@ export function AdminSidebar() {
     <Sidebar side="right" collapsible="icon">
       <SidebarHeader>
         <div className="flex items-center gap-2 px-2 py-3 font-arabic">
-          <img src={logo} alt="" aria-hidden="true" className="h-10 w-auto" />
+          {/*
+            The logo of the administration is the way back to the site:
+            it leads to the landing page of the platform.
+          */}
+          <Link
+            to="/"
+            aria-label={tCommon("backToLanding")}
+            className="focus-ring inline-flex w-fit rounded-md"
+          >
+            <img src={logo} alt="" aria-hidden="true" className="h-10 w-auto" />
+          </Link>
           <span className="text-sm font-bold text-ink group-data-[collapsible=icon]:hidden">
             {t("nav.section")}
           </span>

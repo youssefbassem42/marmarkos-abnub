@@ -199,6 +199,17 @@ describe("the management of the posts from the blog", () => {
     });
   });
 
+  it("offers the way back to the landing page", async () => {
+    renderPage(<BlogListPage />, {
+      answers: { "/blog/posts": PAGE },
+    });
+
+    const back = await screen.findByRole("link", {
+      name: "العودة إلى الصفحة الرئيسية",
+    });
+    expect(back).toHaveAttribute("href", "/");
+  });
+
   it("wears the amber on the archive and the red on the hard delete", async () => {
     signIn("ADMIN");
 
@@ -220,9 +231,7 @@ describe("the management of the posts from the blog", () => {
     });
 
     await user.click(await screen.findByRole("button", { name: "حذف نهائي" }));
-    expect(
-      await screen.findByText("حذف المنشور نهائيًا"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("حذف المنشور نهائيًا")).toBeInTheDocument();
 
     const purgeButtons = screen.getAllByRole("button", { name: "حذف نهائي" });
     await user.click(purgeButtons.at(-1)!);

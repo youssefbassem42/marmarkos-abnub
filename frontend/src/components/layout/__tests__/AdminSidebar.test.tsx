@@ -51,6 +51,17 @@ function signInAsAdmin() {
 describe("admin sidebar (D-8)", () => {
   afterEach(() => clearAuth());
 
+  it("makes the logo the way back to the landing page", () => {
+    signInAsAdmin();
+
+    renderWithProviders(<AdminSidebar />, ["/admin/dashboard"]);
+
+    const logo = screen.getByRole("link", {
+      name: "العودة إلى الصفحة الرئيسية",
+    });
+    expect(logo).toHaveAttribute("href", "/");
+  });
+
   it("renders every nav item of the platform in order for an ADMIN", () => {
     signInAsAdmin();
     const labels = [

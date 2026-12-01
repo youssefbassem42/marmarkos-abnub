@@ -24,14 +24,24 @@ export function Footer() {
     <footer id="contact" className="bg-navy text-white">
       <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_repeat(3,minmax(0,1fr))] lg:px-8">
         <div>
-          <img
-            src={logo}
-            alt={tCommon("brand.logoAlt")}
-            width={150}
-            height={100}
-            loading="lazy"
-            className="h-[100px] w-[150px] object-contain brightness-0 invert"
-          />
+          {/*
+            The logo is the way home: it leads to the landing page of
+            the platform, like the logo of the header does.
+          */}
+          <Link
+            to="/"
+            aria-label={tCommon("backToLanding")}
+            className="focus-ring inline-flex w-fit rounded-md"
+          >
+            <img
+              src={logo}
+              alt={tCommon("brand.logoAlt")}
+              width={150}
+              height={100}
+              loading="lazy"
+              className="h-[100px] w-[150px] object-contain brightness-0 invert"
+            />
+          </Link>
           <p className="font-arabic mt-3 w-fit text-lg font-bold">
             {tCommon("brand.name")}
           </p>

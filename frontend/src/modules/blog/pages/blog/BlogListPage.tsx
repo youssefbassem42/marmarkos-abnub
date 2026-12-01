@@ -50,9 +50,7 @@ export function BlogListPage() {
   const [postToArchive, setPostToArchive] = useState<BlogPostSummary | null>(
     null,
   );
-  const [postToPurge, setPostToPurge] = useState<BlogPostSummary | null>(
-    null,
-  );
+  const [postToPurge, setPostToPurge] = useState<BlogPostSummary | null>(null);
   const canManage = hasAnyRole("ADMIN", "SERVANT");
 
   const search = searchParams.get("q") ?? "";
@@ -169,6 +167,8 @@ export function BlogListPage() {
         <PageHeader
           title={t("public.title")}
           description={t("public.subtitle")}
+          backTo="/"
+          backLabel={tCommon("backToLanding")}
           actions={
             canManage ? (
               <Button asChild className="btn-primary">
