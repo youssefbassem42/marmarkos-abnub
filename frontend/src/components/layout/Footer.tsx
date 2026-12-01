@@ -102,7 +102,7 @@ export function Footer() {
           <ul className="mt-5 flex gap-3">
             <li>
               <a
-                href="https://www.facebook.com/share/1DR39SM7cS/"
+                href="https://www.facebook.com/marmarkos.abnub"
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={t("footer.social.account")}
