@@ -7,10 +7,12 @@ A future publication date is a derived schedule: the row stays
 
 from __future__ import annotations
 
+import logging
 import re
 import unicodedata
 import uuid
 from datetime import UTC, datetime
+from html.parser import HTMLParser
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select
@@ -29,12 +31,85 @@ from app.modules.points.application.services.blog_post_points_service import (
     award_blog_post_publication_points,
 )
 from app.shared.contracts.users import RoleName
+from app.shared.infrastructure.services.image_upload import (
+    cloudinary_public_id,
+    delete_public_id,
+)
 
 if TYPE_CHECKING:
     from app.modules.users.infrastructure.persistence.models import User
     from app.shared.infrastructure.persistence.unit_of_work import UnitOfWork
 
+logger = logging.getLogger(__name__)
+
 _TAG_SEPARATOR = re.compile(r"[^0-9a-z\u0600-\u06ff]+")
+
+# The folders of Cloudinary that hold the pictures of the blog. Only the
+# pictures of these folders belong to the platform: a picture of another
+# site (a hotlinked one) is never touched, and the avatar of a member
+# never goes with a post.
+_POST_IMAGE_FOLDERS = ("blog-covers", "blog-images")
+
+
+class _ImageCollector(HTMLParser):
+    """The addresses of the pictures of a body of text.
+
+    The body of a post is the HTML of the editor; the pictures of it
+    are the ``src`` of its ``img`` tags. The parser of the standard
+    library reads them without a guess.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.urls: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() != "img":
+            return
+        for name, value in attrs:
+            if name.lower() == "src" and value:
+                self.urls.append(value)
+
+
+def _body_image_urls(content: str) -> list[str]:
+    collector = _ImageCollector()
+    try:
+        collector.feed(content)
+        collector.close()
+    except Exception:  # pragma: no cover - a malformed body is not a reason to fail
+        logger.warning("The body of a post could not be read for its pictures")
+    return collector.urls
+
+
+def _post_image_urls(post: BlogPost) -> list[str]:
+    """Every address of a picture that the post shows."""
+    urls: list[str] = []
+    if post.cover_image:
+        urls.append(post.cover_image)
+    urls.extend(_body_image_urls(post.content))
+    # The same picture may be shown twice (the cover and the body).
+    return list(dict.fromkeys(urls))
+
+
+def _post_pictures(post: BlogPost) -> list[tuple[str, str]]:
+    """The pictures of the post that belong to us.
+
+    Every picture comes with two things: its address (the platform
+    keeps it) and its identity in Cloudinary (the address is the only
+    place the platform can read it from). A picture of another site
+    (a hotlinked one) and a picture of another folder (the avatar of a
+    member) are not ours and are never touched.
+    """
+    pictures: list[tuple[str, str]] = []
+    for url in _post_image_urls(post):
+        public_id = cloudinary_public_id(url)
+        if public_id is None:
+            continue
+        folder = public_id.rsplit("/", 1)[0] if "/" in public_id else ""
+        if folder not in _POST_IMAGE_FOLDERS:
+            continue
+        pictures.append((url, public_id))
+    return pictures
 
 
 def assert_writer(actor: User) -> None:
@@ -241,25 +316,44 @@ async def purge_post(uow: UnitOfWork, actor: User, post_id: uuid.UUID) -> None:
     not find a notification that points at a post that does not exist
     any more. The audit trail keeps the record of the deletion.
 
-    The pictures of the post stay in the storage of the provider: the
-    platform keeps their addresses and not their identity there, so it
-    cannot delete them (and a picture of another post may share the
-    same file).
+    The **pictures** of the post go with it as well: the files are
+    removed from Cloudinary, so the storage does not keep the pictures
+    of a post that does not exist any more. A picture that another post
+    still shows stays (the removal of one post must not empty the
+    pictures of another one), and a refusal of the service is written
+    in the log - the post is gone either way, because the truth of the
+    platform is not the picture of a post that no longer exists.
     """
     assert_writer(actor)
     post = await uow.blog_posts.get_by_id(post_id)
     if post is None:
         raise NotFoundError("Post not found")
     assert_can_manage(actor, post)
+
+    pictures = _post_pictures(post)
     await _audit(
         uow,
         actor,
         "blog_post.purge",
         post,
-        metadata={"title": post.title, "author_id": str(post.author_id)},
+        metadata={
+            "title": post.title,
+            "author_id": str(post.author_id),
+            "pictures": str(len(pictures)),
+        },
     )
     await uow.notifications.delete_about_post(post_id)
     await uow.blog_posts.delete(post)
+
+    removed = 0
+    for url, public_id in pictures:
+        if await uow.blog_posts.uses_image(url, exclude_post_id=post_id):
+            logger.info("The picture %s is still shown by another post: it stays", public_id)
+            continue
+        if await delete_public_id(public_id):
+            removed += 1
+    if removed:
+        logger.info("The pictures of the removed post are gone from Cloudinary: %s", removed)
 
 
 async def publish_post(uow: UnitOfWork, actor: User, post_id: uuid.UUID) -> BlogPost:

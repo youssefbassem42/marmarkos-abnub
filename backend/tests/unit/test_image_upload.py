@@ -15,7 +15,11 @@ from _pytest.monkeypatch import MonkeyPatch
 
 import app.shared.infrastructure.services.image_upload as module
 from app.core.exceptions.errors import ImageServiceError, ValidationError
-from app.shared.infrastructure.services.image_upload import upload_image
+from app.shared.infrastructure.services.image_upload import (
+    cloudinary_public_id,
+    delete_public_id,
+    upload_image,
+)
 
 _FIVE_MEBIBYTES = 5 * 1024 * 1024
 _ONE_MEBIBYTE = 1024 * 1024
@@ -242,3 +246,100 @@ async def test_a_secret_that_repeats_the_key_is_refused_before_the_call(
     assert excinfo.value.status_code == 503
     assert str(excinfo.value) == "The image service refused the credentials of the platform"
     assert client.calls == 0
+
+
+# --- The removal of a picture ---------------------------------------------
+
+
+def test_the_identity_of_a_picture_is_read_from_its_address(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    """The platform keeps the address of a picture; the address is all it has."""
+    monkeypatch.setattr(module.settings, "CLOUDINARY_CLOUD_NAME", "demo")
+    assert (
+        cloudinary_public_id(
+            "https://res.cloudinary.com/demo/image/upload/v1796163352/blog-covers/abc123.png"
+        )
+        == "blog-covers/abc123"
+    )
+    # A name with a dot in it keeps its dots: only the format goes.
+    assert (
+        cloudinary_public_id(
+            "https://res.cloudinary.com/demo/image/upload/v1/blog-images/holiday.photo.webp"
+        )
+        == "blog-images/holiday.photo"
+    )
+
+
+def test_the_address_of_another_cloud_is_not_ours(monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setattr(module.settings, "CLOUDINARY_CLOUD_NAME", "demo")
+    assert cloudinary_public_id("https://res.cloudinary.com/other/image/upload/v1/a/b.png") is None
+    assert cloudinary_public_id("https://example.com/image.png") is None
+    assert cloudinary_public_id("") is None
+
+
+def test_the_identity_of_a_picture_without_a_version(monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setattr(module.settings, "CLOUDINARY_CLOUD_NAME", "demo")
+    assert (
+        cloudinary_public_id("https://res.cloudinary.com/demo/image/upload/blog-covers/abc.png")
+        == "blog-covers/abc"
+    )
+
+
+async def test_the_picture_is_removed_from_cloudinary(monkeypatch: MonkeyPatch) -> None:
+    _configure_cloudinary(monkeypatch)
+
+    class _DestroyResponse(_FakeResponse):
+        def json(self) -> dict[str, object]:
+            return {"result": "ok"}
+
+    class _DestroyClient(_FakeClient):
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            super().__init__()
+            self.response = _DestroyResponse()
+            self.sent: dict[str, str] = {}
+
+        async def post(self, url: str, data: dict, files: dict | None = None) -> _FakeResponse:
+            self.calls += 1
+            self.sent = {key: str(value) for key, value in data.items()}
+            self.url = url
+            return self.response
+
+    client = _DestroyClient()
+    monkeypatch.setattr(module.httpx, "AsyncClient", lambda *a, **k: client)
+
+    assert await delete_public_id("blog-covers/abc123") is True
+    assert client.sent["public_id"] == "blog-covers/abc123"
+    assert client.sent["api_key"] == "key"
+    assert "/image/destroy" in client.url
+    assert client.sent["signature"]
+
+
+async def test_a_refusal_of_cloudinary_keeps_the_picture(monkeypatch: MonkeyPatch) -> None:
+    _configure_cloudinary(monkeypatch)
+
+    class _RefusingClient(_FakeClient):
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            super().__init__()
+            self.response = _FakeResponse(status_code=401, error="Invalid Signature")
+
+        async def post(self, url: str, data: dict, files: dict | None = None) -> _FakeResponse:
+            self.calls += 1
+            return self.response
+
+    monkeypatch.setattr(module.httpx, "AsyncClient", lambda *a, **k: _RefusingClient())
+
+    assert await delete_public_id("blog-covers/abc123") is False
+
+
+async def test_a_broken_credential_is_refused_before_the_call(monkeypatch: MonkeyPatch) -> None:
+    _configure_cloudinary(monkeypatch)
+    monkeypatch.setattr(module.settings, "CLOUDINARY_API_SECRET", "key")
+
+    class _NeverCalled(_FakeClient):
+        async def post(self, url: str, data: dict, files: dict | None = None) -> _FakeResponse:
+            raise AssertionError("the call must not happen")
+
+    monkeypatch.setattr(module.httpx, "AsyncClient", lambda *a, **k: _NeverCalled())
+
+    assert await delete_public_id("blog-covers/abc123") is False

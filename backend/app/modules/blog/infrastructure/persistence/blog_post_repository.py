@@ -118,3 +118,25 @@ class BlogPostRepository:
         """
         await self._session.delete(post)
         await self._session.flush()
+
+    async def uses_image(self, url: str, *, exclude_post_id: uuid.UUID) -> bool:
+        """True when another post still shows the picture at ``url``.
+
+        The pictures of a post are removed from Cloudinary when the
+        post is removed for good. A picture that another post still
+        shows must not go with it - otherwise the removal of one post
+        would empty the pictures of another one (BR-100).
+        """
+        stmt = (
+            select(BlogPost.id)
+            .where(BlogPost.id != exclude_post_id)
+            .where(
+                or_(
+                    BlogPost.cover_image == url,
+                    BlogPost.content.like(f"%{url}%"),
+                )
+            )
+            .limit(1)
+        )
+        result = await self._session.execute(stmt)
+        return result.scalar_one_or_none() is not None

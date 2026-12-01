@@ -5,12 +5,15 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from _pytest.monkeypatch import MonkeyPatch
 from httpx import AsyncClient
 from sqlalchemy import select, update
 
+from app.modules.blog.application.commands import post_commands
 from app.modules.blog.infrastructure.persistence.models import BlogPost
 from app.modules.comments.infrastructure.persistence.models import Comment
 from app.modules.users.domain.enums.role_name import RoleName
+from app.shared.infrastructure.services import image_upload as image_upload_module
 from tests.utils import DEFAULT_PASSWORD, bearer, create_user_direct
 
 PUBLIC_URL = "/api/v1/blog/posts"
@@ -543,6 +546,103 @@ async def test_the_hard_delete_removes_the_post_and_everything_that_belongs_to_i
             select(Comment).where(Comment.post_id == uuid.UUID(post_id))
         )
         assert rows.scalars().all() == []
+
+
+async def test_the_hard_delete_removes_the_pictures_of_the_post_from_cloudinary(
+    client: AsyncClient, db_engine, monkeypatch: MonkeyPatch
+) -> None:
+    """BR-100: the pictures of a removed post go with it.
+
+    The files of Cloudinary are removed as well, so the storage does
+    not keep the pictures of a post that does not exist any more. A
+    picture of another site (a hotlinked one) is not ours and stays
+    where it is.
+    """
+    admin = await _auth_headers(
+        client,
+        db_engine,
+        email="blog-admin-purge-pictures@example.com",
+        role=RoleName.ADMIN,
+    )
+    removed: list[str] = []
+
+    async def _fake_delete(public_id: str) -> bool:
+        removed.append(public_id)
+        return True
+
+    monkeypatch.setattr(post_commands, "delete_public_id", _fake_delete)
+    monkeypatch.setattr(image_upload_module.settings, "CLOUDINARY_CLOUD_NAME", "demo")
+
+    cover = "https://res.cloudinary.com/demo/image/upload/v1/blog-covers/cover123.png"
+    body_image = "https://res.cloudinary.com/demo/image/upload/v1/blog-images/body456.jpg"
+    hotlinked = "https://example.com/another-site/image.png"
+    body = f'<p>نص</p><img src="{body_image}"><img src="{hotlinked}">'
+
+    created = await client.post(
+        PUBLIC_URL,
+        json={
+            "title": "موضوع بصوره",
+            "excerpt": "مقتطف",
+            "body": body,
+            "cover_image": cover,
+            "tags": [],
+        },
+        headers=admin,
+    )
+    assert created.status_code == 201, created.text
+    post_id = str(created.json()["id"])
+
+    purged = await client.delete(f"{PUBLIC_URL}/{post_id}/permanent", headers=admin)
+    assert purged.status_code == 204, purged.text
+
+    assert "blog-covers/cover123" in removed
+    assert "blog-images/body456" in removed
+    # The picture of another site is not ours: it is never touched.
+    assert not any("another-site" in public_id for public_id in removed)
+    assert len(removed) == 2
+
+
+async def test_the_hard_delete_keeps_a_picture_that_another_post_still_shows(
+    client: AsyncClient, db_engine, monkeypatch: MonkeyPatch
+) -> None:
+    """A picture that another post shows must not go with this one."""
+    admin = await _auth_headers(
+        client,
+        db_engine,
+        email="blog-admin-purge-shared@example.com",
+        role=RoleName.ADMIN,
+    )
+    removed: list[str] = []
+
+    async def _fake_delete(public_id: str) -> bool:
+        removed.append(public_id)
+        return True
+
+    monkeypatch.setattr(post_commands, "delete_public_id", _fake_delete)
+    monkeypatch.setattr(image_upload_module.settings, "CLOUDINARY_CLOUD_NAME", "demo")
+
+    cover = "https://res.cloudinary.com/demo/image/upload/v1/blog-covers/shared.png"
+    payload = {
+        "title": "موضوع بصورة مشتركة",
+        "excerpt": "مقتطف",
+        "body": "نص",
+        "cover_image": cover,
+        "tags": [],
+    }
+    first = await client.post(PUBLIC_URL, json=payload, headers=admin)
+    assert first.status_code == 201, first.text
+    second = await client.post(
+        PUBLIC_URL, json={**payload, "title": "موضوع آخر بالصورة نفسها"}, headers=admin
+    )
+    assert second.status_code == 201, second.text
+
+    purged = await client.delete(f"{PUBLIC_URL}/{first.json()['id']}/permanent", headers=admin)
+    assert purged.status_code == 204, purged.text
+
+    # The picture stays: the second post still shows it.
+    assert removed == []
+    still_there = await client.get(f"{PUBLIC_URL}/{second.json()['id']}", headers=admin)
+    assert still_there.status_code == 200, still_there.text
 
 
 async def test_the_hard_delete_is_refused_to_a_member_and_to_a_missing_post(

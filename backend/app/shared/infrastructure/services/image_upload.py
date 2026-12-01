@@ -17,6 +17,7 @@ from app.core.exceptions import ForbiddenError, ImageServiceError, ValidationErr
 logger = logging.getLogger(__name__)
 
 _CLOUDINARY_UPLOAD_URL = "https://api.cloudinary.com/v1_1/{cloud_name}/image/upload"
+_CLOUDINARY_DESTROY_URL = "https://api.cloudinary.com/v1_1/{cloud_name}/image/destroy"
 # The platform does not screen the content of an upload: Cloudinary itself
 # decides what it accepts (it refuses a file that is not an image), and a
 # whitelist here only rejected the formats the members actually use
@@ -69,7 +70,6 @@ def _signed_params(folder: str) -> dict[str, str]:
 
 
 def _cloudinary_reason(response: httpx.Response) -> str:
-    """The sentence Cloudinary answered, read from its JSON body."""
     try:
         payload = response.json()
     except ValueError:
@@ -117,6 +117,98 @@ def _credentials_are_broken() -> bool:
     secret = (settings.CLOUDINARY_API_SECRET or "").strip()
     key = (settings.CLOUDINARY_API_KEY or "").strip()
     return bool(secret) and secret == key
+
+
+def cloudinary_public_id(url: str) -> str | None:
+    """The identity of a file in Cloudinary, read from its address.
+
+    The platform keeps the **address** of a picture and not its
+    identity there, so the address is the only thing it has when a
+    picture has to go. The shape of the address that Cloudinary builds
+    is known::
+
+        https://res.cloudinary.com/<cloud>/image/upload/v<version>/<folder>/<name>.<format>
+
+    The answer is ``None`` when the address does not belong to our
+    cloud (a picture of another site, a hotlinked one) or when it does
+    not carry the shape above (a transformed address, for instance).
+    """
+    cloud = settings.CLOUDINARY_CLOUD_NAME
+    if not cloud or not url:
+        return None
+    prefix = f"https://res.cloudinary.com/{cloud}/image/upload/"
+    if not url.startswith(prefix):
+        return None
+    path = url[len(prefix) :]
+    # The version of the file (v1796163352) is not part of its identity.
+    if path.startswith("v") and "/" in path:
+        head, _, tail = path.partition("/")
+        if head[1:].isdigit():
+            path = tail
+    if not path:
+        return None
+    # The format is not part of the identity either (a file called
+    # "holiday.photo.png" keeps the name "holiday.photo").
+    name, separator, suffix = path.rpartition(".")
+    if separator and len(suffix) <= 5 and suffix.isalnum():
+        path = name
+    return path or None
+
+
+def _signed_destroy_params(public_id: str) -> dict[str, str]:
+    timestamp = str(int(time.time()))
+    # The same signature as the upload: the public parameters sorted
+    # alphabetically, the secret, SHA-1.
+    to_sign = f"public_id={public_id}&timestamp={timestamp}{settings.CLOUDINARY_API_SECRET}"
+    return {
+        "public_id": public_id,
+        "timestamp": timestamp,
+        "api_key": settings.CLOUDINARY_API_KEY or "",
+        "signature": hashlib.sha1(to_sign.encode()).hexdigest(),
+    }
+
+
+async def delete_public_id(public_id: str) -> bool:
+    """Remove a file from Cloudinary; the answer tells whether it went.
+
+    The removal of a picture is a courtesy of the storage, not a
+    promise of the platform: a refusal of the service is written in
+    the log and the caller decides what to do with it. The post is
+    never kept alive because a picture could not be removed.
+    """
+    if not cloudinary_configured():
+        logger.warning("Cloudinary is not configured: the picture %s stays", public_id)
+        return False
+    if _credentials_are_broken():
+        logger.error(
+            "The Cloudinary API secret is the API key: the picture %s cannot be removed",
+            public_id,
+        )
+        return False
+
+    url = _CLOUDINARY_DESTROY_URL.format(cloud_name=settings.CLOUDINARY_CLOUD_NAME)
+    async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT_SECONDS) as client:
+        response = await client.post(url, data=_signed_destroy_params(public_id))
+    if response.status_code >= 400:
+        reason = _cloudinary_reason(response)
+        logger.error(
+            "Cloudinary refused the removal of %s (HTTP %s): %s",
+            public_id,
+            response.status_code,
+            reason,
+        )
+        return False
+    try:
+        payload = response.json()
+    except ValueError:
+        payload = {}
+    # Cloudinary answers {"result": "ok"} when the file is gone and
+    # {"result": "not found"} when it was not there any more.
+    result = payload.get("result") if isinstance(payload, dict) else None
+    if result != "ok":
+        logger.warning("Cloudinary did not remove %s (the answer was %r)", public_id, result)
+        return False
+    return True
 
 
 async def upload_image(
