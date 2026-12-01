@@ -65,6 +65,7 @@
   --color-brand-orange: var(--brand-orange);
   --color-mint: var(--brand-mint);
   --color-brand-red: var(--brand-red);
+  --color-brand-yellow: var(--brand-yellow);
   --color-soft: var(--soft);
   --color-ink: var(--ink);
   --color-status-late: var(--status-late);
@@ -117,6 +118,10 @@
   --brand-orange: #f96702;
   --brand-mint: #53cb9e;
   --brand-red: #9e150b;
+  /* The amber of the cautious actions (the archive). It sits between
+     the orange and the light of the paper, so it never reads as the
+     red of a destructive action. */
+  --brand-yellow: #e3a008;
 
   /* Soft panel fill behind cards and sections. */
   --soft: oklch(0.975 0.006 240);
@@ -188,6 +193,9 @@
   --brand-orange: #f96702;
   --brand-mint: #53cb9e;
   --brand-red: #e04a3a;
+  /* The amber is lightened on the deep-navy surfaces, so the dark ink
+     of its label keeps its contrast. */
+  --brand-yellow: #f4c04a;
 
   /* Soft panel fill and strong text colour flip for dark surfaces. */
   --soft: #131f33;
