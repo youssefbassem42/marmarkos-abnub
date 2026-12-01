@@ -30,6 +30,7 @@ import {
   useBlogPosts,
   useDeleteBlogPost,
   usePublishBlogPost,
+  usePurgeBlogPost,
   useScheduleBlogPost,
 } from "../../hooks";
 import type {
@@ -47,6 +48,9 @@ export function BlogListPage() {
   const describeError = useApiError();
   const [searchParams, setSearchParams] = useSearchParams();
   const [postToArchive, setPostToArchive] = useState<BlogPostSummary | null>(
+    null,
+  );
+  const [postToPurge, setPostToPurge] = useState<BlogPostSummary | null>(
     null,
   );
   const canManage = hasAnyRole("ADMIN", "SERVANT");
@@ -73,8 +77,12 @@ export function BlogListPage() {
   const publishPost = usePublishBlogPost();
   const schedulePost = useScheduleBlogPost();
   const deletePost = useDeleteBlogPost();
+  const purgePost = usePurgeBlogPost();
   const isBusy =
-    publishPost.isPending || schedulePost.isPending || deletePost.isPending;
+    publishPost.isPending ||
+    schedulePost.isPending ||
+    deletePost.isPending ||
+    purgePost.isPending;
 
   const patchParams = (patch: Record<string, string | number | undefined>) => {
     setSearchParams(
@@ -132,6 +140,17 @@ export function BlogListPage() {
     });
   };
 
+  const handlePurge = () => {
+    if (!postToPurge) return;
+    purgePost.mutate(postToPurge.id, {
+      onSuccess: () => {
+        toast.success(t("admin.purged"));
+        setPostToPurge(null);
+      },
+      onError: (error) => toast.error(describeError(error).message),
+    });
+  };
+
   const management = (post: BlogPostSummary) =>
     canManage ? (
       <BlogPostManagement
@@ -140,6 +159,7 @@ export function BlogListPage() {
         onPublish={handlePublish}
         onSchedule={handleSchedule}
         onArchive={setPostToArchive}
+        onPurge={setPostToPurge}
       />
     ) : undefined;
 
@@ -273,6 +293,28 @@ export function BlogListPage() {
             <AlertDialogCancel>{tCommon("cancel")}</AlertDialogCancel>
             <AlertDialogAction onClick={handleArchive}>
               {t("admin.actions.archive")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={postToPurge !== null}
+        onOpenChange={(open) => {
+          if (!open) setPostToPurge(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("admin.purgeTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("admin.purgeDescription")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{tCommon("cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={handlePurge}>
+              {t("admin.actions.purge")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

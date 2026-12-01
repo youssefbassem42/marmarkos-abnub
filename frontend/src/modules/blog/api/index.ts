@@ -188,6 +188,11 @@ export const blogApi = {
     await apiClient.delete(`/blog/posts/${postId}`);
   },
 
+  /** Remove a post for good (the deletion is hard and cannot be undone). */
+  purgePost: async (postId: string): Promise<void> => {
+    await apiClient.delete(`/blog/posts/${postId}/permanent`);
+  },
+
   /** Publish a post immediately. */
   publishPost: async (postId: string): Promise<BlogPostAdmin> => {
     const response = await apiClient.post(

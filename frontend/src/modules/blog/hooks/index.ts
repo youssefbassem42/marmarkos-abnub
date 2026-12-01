@@ -7,6 +7,7 @@ export * from "./useUpdateBlogComment";
 export * from "./useBlogPosts";
 export * from "./useCreateBlogPost";
 export * from "./useDeleteBlogPost";
+export * from "./usePurgeBlogPost";
 export * from "./usePublishBlogPost";
 export * from "./usePostLikes";
 export * from "./useScheduleBlogPost";

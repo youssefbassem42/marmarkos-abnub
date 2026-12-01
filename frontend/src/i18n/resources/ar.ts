@@ -1846,6 +1846,10 @@ export const ar = {
       archiveTitle: "أرشفة المنشور",
       archiveDescription:
         "أرشفة المنشور لا تحذفه: يختفي من قائمة المدونة ويبقى في الأرشيف.",
+      purged: "تم حذف المنشور نهائيًا",
+      purgeTitle: "حذف المنشور نهائيًا",
+      purgeDescription:
+        "الحذف النهائي لا يمكن التراجع عنه: سيُحذف المنشور مع تعليقاته وإعجاباته وإشعاراته.",
       table: {
         title: "العنوان",
         status: "الحالة",
@@ -1857,6 +1861,7 @@ export const ar = {
         edit: "تعديل",
         publish: "نشر الآن",
         archive: "أرشفة",
+        purge: "حذف نهائي",
         save: "حفظ",
         schedule: "جدولة",
         saveAndPublish: "حفظ ونشر",

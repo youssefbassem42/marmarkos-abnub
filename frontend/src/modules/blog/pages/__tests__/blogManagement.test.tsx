@@ -198,4 +198,43 @@ describe("the management of the posts from the blog", () => {
       ).toBe(true);
     });
   });
+
+  it("wears the amber on the archive and the red on the hard delete", async () => {
+    signIn("ADMIN");
+
+    renderPage(<BlogListPage />, {
+      answers: { "/blog/posts": PAGE },
+    });
+
+    const archive = await screen.findByRole("button", { name: "أرشفة" });
+    const purge = screen.getByRole("button", { name: "حذف نهائي" });
+    expect(archive.className).toContain("bg-brand-yellow");
+    expect(purge.className).toContain("bg-destructive");
+  });
+
+  it("asks before the hard delete of a post", async () => {
+    signIn("ADMIN");
+    const user = userEvent.setup();
+    const calls = renderPage(<BlogListPage />, {
+      answers: { "/blog/posts": PAGE },
+    });
+
+    await user.click(await screen.findByRole("button", { name: "حذف نهائي" }));
+    expect(
+      await screen.findByText("حذف المنشور نهائيًا"),
+    ).toBeInTheDocument();
+
+    const purgeButtons = screen.getAllByRole("button", { name: "حذف نهائي" });
+    await user.click(purgeButtons.at(-1)!);
+
+    await waitFor(() => {
+      expect(
+        calls.calls.some(
+          (call) =>
+            call.method === "delete" &&
+            call.url === `/blog/posts/${A_POST.id}/permanent`,
+        ),
+      ).toBe(true);
+    });
+  });
 });

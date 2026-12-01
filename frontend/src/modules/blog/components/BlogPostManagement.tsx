@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { CalendarClock, Pencil, Send, Trash2 } from "lucide-react";
+import { Archive, CalendarClock, Pencil, Send, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ interface BlogPostManagementProps {
   onPublish: (post: BlogPostSummary) => void;
   onSchedule: (post: BlogPostSummary) => void;
   onArchive: (post: BlogPostSummary) => void;
+  onPurge: (post: BlogPostSummary) => void;
 }
 
 /** The state badge and the management actions of a post. */
@@ -21,6 +22,7 @@ export function BlogPostManagement({
   onPublish,
   onSchedule,
   onArchive,
+  onPurge,
 }: BlogPostManagementProps) {
   const { t } = useTranslation("blog");
   const status = post.status.toLowerCase();
@@ -77,15 +79,30 @@ export function BlogPostManagement({
             </Button>
           </>
         ) : null}
+        {/*
+          The archive keeps the post (it can be published again), so it
+          wears the amber of the cautious actions; the hard delete does
+          not, so it wears the red of the destructive ones.
+        */}
+        <Button
+          type="button"
+          variant="warning"
+          size="sm"
+          disabled={disabled}
+          onClick={() => onArchive(post)}
+        >
+          <Archive className="me-1 h-4 w-4" aria-hidden="true" />
+          {t("admin.actions.archive")}
+        </Button>
         <Button
           type="button"
           variant="destructive"
           size="sm"
           disabled={disabled}
-          onClick={() => onArchive(post)}
+          onClick={() => onPurge(post)}
         >
           <Trash2 className="me-1 h-4 w-4" aria-hidden="true" />
-          {t("admin.actions.archive")}
+          {t("admin.actions.purge")}
         </Button>
       </div>
     </div>
