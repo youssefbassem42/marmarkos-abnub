@@ -350,3 +350,19 @@ nothing to migrate and no schema to fix**.
 | A comment on a draft tells the truth | Only a published and due post accepts comments (the tree of a draft is not public). The author of the post and the administration are told the truth ("The post is not published yet", 409); every other member keeps the answer of a post that does not exist, so a draft cannot be discovered (BR-98) | `backend/app/modules/comments/application/commands/comment_commands.py` |
 | A comment on a draft explains itself | The comment box is shown only for a published post (the others are told when the comments arrive), and the reason of a refused comment is shown in a toast instead of vanishing | `frontend/src/modules/blog/components/CommentSection.tsx` |
 | The image service is never silenced | The reason Cloudinary gives is written in the log of the deployment and translated into an answer that tells the member whose fault it is: a reason about the file stays a 422, a reason about the service (the credentials, the quota) is a 503 - the fault is ours. The copy-paste mistake of the credentials (the API secret that repeats the API key) is caught before the call (BR-99) | `backend/app/shared/infrastructure/services/image_upload.py` |
+
+## The seventh wave (2026-11-26) — the blog of the owner: the hard delete, the amber archive and the way home
+
+The owner asked for five changes in one message: a **hard delete**
+button for the posts, the **archive** as a **yellow** button, a button
+to **return to the landing page** from the blog, another one in the
+**administration panel**, and a **clickable logo** that leads to the
+landing page.
+
+| The concern | What it is | Where it lives |
+|---|---|---|
+| The hard delete of a post | The archive keeps the post (the row stays, the member does not see it); the **hard delete** removes it for good. The new route `DELETE /blog/posts/{post_id}/permanent` removes the post **and everything that belongs to it** — its comments, their likes, the likes of the post, its categories and the notifications about it (the schema cascades; the relationships now defer to the database instead of loading every row). The audit trail keeps the record of the deletion; the pictures stay in the storage of the provider (the platform keeps their addresses and not their identity there) (BR-100) | `backend/app/modules/blog/application/commands/post_commands.py`, `backend/app/modules/blog/presentation/router.py` |
+| The archive wears the amber | The archive is a **cautious** action (the post can be published again), the hard delete is a **destructive** one (it cannot). The palette had no yellow, so both wore the red. The design system now carries a **brand amber** (light and dark) and a `warning` variant of the button | `frontend/src/index.css`, `frontend/src/components/ui/button.tsx` |
+| The hard delete is a button of its own | The management of a post carries the archive (amber) and the hard delete (red) with its **own confirmation**, which says what goes with the post | `frontend/src/modules/blog/components/BlogPostManagement.tsx`, `frontend/src/modules/blog/pages/blog/BlogListPage.tsx` |
+| The way back to the landing page | The blog and the administration had no way home: the header of the administration, the page of the blog and the logo of the footer now lead to `/` | `frontend/src/components/layout/AdminTopbar.tsx`, `frontend/src/modules/blog/pages/blog/BlogListPage.tsx`, `frontend/src/components/layout/Footer.tsx` |
+| The logo is the way home | The logo of the footer and the logo of the administration are links to the landing page, like the logo of the header already was | `frontend/src/components/layout/Footer.tsx`, `frontend/src/components/layout/AdminSidebar.tsx` |

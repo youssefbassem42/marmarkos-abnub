@@ -665,6 +665,109 @@ Cloudinary dashboard (Settings → API keys) into the variable
 | The upload of a 1×1 PNG | `503 image_service_unavailable` — the truth instead of "try again" |
 | The bundle of the frontend in the production | carries the four sentences of the Google sign-in, the sentence of the draft and the sentence of the image service |
 
+### 4.9 The seventh wave (2026-11-26) — the blog of the owner: the hard delete, the amber archive and the way home
+
+The owner asked for five changes in one message:
+
+> *"Modification on Blog: Hard delete button for posts, archieve is a
+> yellow button for archieving posts, add button to return to landing
+> page, also there is no buttons to return to landing page from admin
+> panel add one too also make logo clickable refing to landing page"*
+
+Five concerns, five commits (one concern per commit).
+
+#### The hard delete of a post
+
+The platform had **one** way to remove a post and it was the soft one:
+`DELETE /blog/posts/{post_id}` sets the status to `ARCHIVED` — the row
+stays, the members do not see it, and the post can be published again.
+The owner asked for a button that removes a post **for good**.
+
+The new route `DELETE /blog/posts/{post_id}/permanent` (204) removes:
+
+| What | How |
+|---|---|
+| The post itself | the row is deleted |
+| Its comments and their replies | the schema cascades (`ON DELETE CASCADE`) |
+| The likes of the comments | the schema cascades |
+| The likes of the post | the schema cascades |
+| Its categories (the link table) | the schema cascades |
+| The notifications about it | `notifications.delete_about_post()` — a member must not find a notification that points at a post that does not exist any more |
+
+The **first attempt failed exactly as it should fail**: the ORM loaded
+the children and tried to **null out** their foreign key before the
+database could cascade —
+
+```
+sqlalchemy.exc.IntegrityError: NotNullViolationError: null value in column
+"post_id" of relation "blog_post_likes" violates not-null constraint
+```
+
+The fix is the one the schema already promised: the relationships of
+the post now carry `passive_deletes=True`, so the **database** removes
+the children in the same statement instead of the ORM loading every
+row and then trying to empty the column that must not be empty.
+
+**Who may do it**: the author of the post, an administrator and a
+servant (the same rule as the archive, BR-62) — a member gets a `403`
+and a post that does not exist gets a `404`.
+
+**What is not deleted**: the **pictures** of the post stay in the
+storage of the provider. The platform keeps their **addresses**, not
+their identity there, so it cannot delete a file it does not know by
+name — the truth is written in the rule (BR-100) instead of a promise
+the platform cannot keep.
+
+#### The amber of the archive
+
+The archive and the hard delete wore **the same red** — two very
+different things in one colour. The design system had **no yellow** at
+all, and the house rule forbids a raw colour in a component.
+
+The palette therefore gained a **brand amber** (`--brand-yellow`, a
+light one and a dark one for the deep-navy surfaces) and the buttons a
+`warning` variant that carries it. The archive wears the amber, the
+hard delete keeps the red.
+
+#### The way home
+
+The blog and the administration had **no way back** to the landing
+page: a member who arrived deep in the platform had to guess the
+address. Now:
+
+| Where | What |
+|---|---|
+| The header of the administration | a house button next to the bell and the theme (an anchor, so it can be opened in a new tab) |
+| The page of the blog | the back button of the page header, labelled "العودة إلى الصفحة الرئيسية" |
+| The footer | the logo is a link to `/` (it was a picture) |
+| The administration | the logo of the sidebar is a link to `/` (it was a picture) |
+
+The logo of the **header** was already a link to `/` — the two other
+logos now behave like it.
+
+#### The commits of the wave
+
+| The commit | The concern |
+|---|---|
+| `999f545` | the hard delete of a post removes everything that belongs to it (the backend) |
+| `7cf580a` | the format of the relationships of a post |
+| `09fc04a` | the amber of the cautious actions (the design system) |
+| `5ddfc11` | the hard delete of a post is a button of its own (the frontend) |
+| `1268a96` | the way back to the landing page is everywhere |
+
+#### The tests of the wave
+
+| The test | What it proves |
+|---|---|
+| `test_the_hard_delete_removes_the_post_and_everything_that_belongs_to_it` | the post, its comments and its likes are gone; the administration does not list it any more; the row of the comment is gone in the database |
+| `test_the_hard_delete_is_refused_to_a_member_and_to_a_missing_post` | a member gets a 403, an unknown post a 404, and the post survives both |
+| "wears the amber on the archive and the red on the hard delete" | the archive carries `bg-brand-yellow`, the hard delete `bg-destructive` |
+| "asks before the hard delete of a post" | the confirmation appears and the call goes to `/blog/posts/{id}/permanent` |
+| "makes the logo the way back to the landing page" (the footer, the sidebar, the header of the administration) | the logos and the buttons lead to `/` |
+| "offers the way back to the landing page" (the blog) | the page of the blog leads to `/` |
+
+---
+
 ---
 
 ## 5. How it was verified
