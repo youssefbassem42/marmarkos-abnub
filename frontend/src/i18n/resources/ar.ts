@@ -28,6 +28,7 @@ export const apiServerMessageKeys = {
   "This reset link is invalid or has expired": "api.invalidResetLink",
   "Could not complete Google sign-in": "api.googleSignInFailed",
   "The post is not published yet": "api.postNotPublished",
+  "Only the author of this post may manage it": "api.postNotOwned",
   "Google did not return an identity": "api.googleSignInFailed",
   "The Google account has no verified email": "api.googleEmailNotVerified",
   "Google sign-in is not configured": "api.googleNotConfigured",
@@ -145,6 +146,8 @@ export const ar = {
         "رابط إعادة تعيين كلمة المرور غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.",
       googleSignInFailed: "تعذّر إكمال تسجيل الدخول عبر Google. حاول مرة أخرى.",
       postNotPublished: "المقال لم يُنشر بعد، فالتعليقات متاحة بعد النشر.",
+      postNotOwned:
+        "هذا المقال ملك لكاتبِه وحده؛ لا يمكنك تعديل منشور كتبه غيرك.",
       googleEmailNotVerified:
         "البريد الإلكتروني في حساب Google غير مُفعّل. فعّله ثم حاول مرة أخرى.",
       googleNotConfigured:

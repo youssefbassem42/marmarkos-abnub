@@ -7,6 +7,8 @@ import { renderPage } from "@/test/pageHarness";
 import { clearAuth, updateStoredUser } from "@/lib/auth";
 import type { RegisteredUser } from "@/lib/api";
 
+const ADMIN_ID = "33333333-3333-4333-8333-333333333333";
+
 const A_POST = {
   id: "22222222-2222-4222-8222-222222222222",
   title: "موضوع في الإيمان",
@@ -17,7 +19,7 @@ const A_POST = {
   comments_count: 0,
   status: "DRAFT",
   published_at: null,
-  author: { id: "3", full_name: "محمود" },
+  author: { id: ADMIN_ID, full_name: "محمود" },
 };
 
 const PAGE = {
@@ -31,7 +33,7 @@ const PAGE = {
 
 function signIn(role: "ADMIN" | "SERVANT" | "MEMBER") {
   updateStoredUser({
-    id: "33333333-3333-4333-8333-333333333333",
+    id: ADMIN_ID,
     email: `${role.toLowerCase()}@example.com`,
     phone: null,
     first_name: "محمود",
@@ -112,6 +114,50 @@ describe("the management of the posts from the blog", () => {
     expect(
       screen.queryByRole("button", { name: "أرشفة" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("shows the post of another one without the actions of the management", async () => {
+    // BR-62: the post belongs to the one who wrote it.
+    signIn("ADMIN");
+
+    renderPage(<BlogListPage />, {
+      answers: {
+        "/blog/posts": {
+          ...PAGE,
+          items: [
+            {
+              ...A_POST,
+              author: {
+                id: "99999999-9999-4999-8999-999999999999",
+                full_name: "محمود الآخر",
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    expect(await screen.findByText("موضوع في الإيمان")).toBeInTheDocument();
+    // The administration still reads every post...
+    expect(screen.getByText(/محمود الآخر/)).toBeInTheDocument();
+    // ...but nobody touches the post of another one.
+    expect(
+      screen.queryByRole("link", { name: "تعديل" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "نشر الآن" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "أرشفة" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "حذف نهائي" }),
+    ).not.toBeInTheDocument();
+    // The right to write stays with the staff.
+    expect(screen.getByRole("link", { name: "اكتب منشورًا" })).toHaveAttribute(
+      "href",
+      "/blog/new",
+    );
   });
 
   it("shows the empty state when there is no post", async () => {

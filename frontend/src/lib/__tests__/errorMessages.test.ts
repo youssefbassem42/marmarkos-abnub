@@ -221,6 +221,25 @@ describe("the Arabic translator of API errors", () => {
     },
   );
 
+  it("says in Arabic that the post belongs to its author", () => {
+    // BR-62: the refusal of the server names the reason; the translator
+    // turns it into the sentence of the platform.
+    const described = describeApiError(
+      new ApiError(
+        403,
+        "Only the author of this post may manage it",
+        "forbidden",
+      ),
+      t,
+    );
+
+    expect(described.message).toBe(
+      "هذا المقال ملك لكاتبِه وحده؛ لا يمكنك تعديل منشور كتبه غيرك.",
+    );
+    expect(described.kind).toBe("user");
+    expect(described.message).not.toContain("Only the author");
+  });
+
   it("describes a transport failure as a connection problem", () => {
     const described = describeApiError(new Error("Network Error"), t);
 

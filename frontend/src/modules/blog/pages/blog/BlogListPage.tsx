@@ -21,7 +21,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { hasAnyRole } from "@/lib/auth";
+import { getAuthUser, hasAnyRole } from "@/lib/auth";
 import { BlogCard } from "../../components/BlogCard";
 import { BlogFilters, type BlogView } from "../../components/BlogFilters";
 import { BlogListRow } from "../../components/BlogListRow";
@@ -52,6 +52,11 @@ export function BlogListPage() {
   );
   const [postToPurge, setPostToPurge] = useState<BlogPostSummary | null>(null);
   const canManage = hasAnyRole("ADMIN", "SERVANT");
+  // The post belongs to the one who wrote it (BR-62): the administration
+  // reads every post, but the actions of a post are the author's alone.
+  const currentUser = getAuthUser();
+  const isOwnPost = (post: BlogPostSummary) =>
+    currentUser !== null && currentUser.id === post.author.id;
 
   const search = searchParams.get("q") ?? "";
   const tag = searchParams.get("tag") ?? "";
@@ -150,7 +155,7 @@ export function BlogListPage() {
   };
 
   const management = (post: BlogPostSummary) =>
-    canManage ? (
+    canManage && isOwnPost(post) ? (
       <BlogPostManagement
         post={post}
         disabled={isBusy}
