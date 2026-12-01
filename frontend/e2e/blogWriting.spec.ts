@@ -66,4 +66,46 @@ test.describe("the writing of the blog", () => {
       page.getByRole("heading", { name: TITLE }).first(),
     ).toBeVisible({ timeout: 20_000 });
   });
+  test("the admin removes a post for good", async ({ page }) => {
+    await page.goto("/login");
+    await page.locator("#email").fill(ADMIN.email);
+    await page.locator("#password").fill(ADMIN.password);
+    await page
+      .getByRole("button", { name: /تسجيل الدخول|دخول|sign in/i })
+      .click();
+    await page.waitForURL(/\/profile|\/$/, { timeout: 20_000 });
+
+    await page.goto("/blog/new");
+    await page.getByLabel("عنوان المنشور").fill("منشور يُحذف نهائيًا");
+    await page.getByLabel("مقتطف المنشور").fill("مقتطف سيُحذف.");
+    const editor = page.locator('[contenteditable="true"]').first();
+    await editor.click();
+    await editor.fill("نص المنشور الذي سيُحذف نهائيًا.");
+
+    await expect(page.getByText("تم حفظ المسودة", { exact: true })).toBeVisible(
+      { timeout: 30_000 },
+    );
+
+    // The list of the blog carries the two ways of removing a post:
+    // the amber archive and the red hard delete.
+    await page.goto("/blog");
+    const row = page
+      .getByRole("heading", { name: "منشور يُحذف نهائيًا" })
+      .first();
+    await expect(row).toBeVisible({ timeout: 20_000 });
+
+    await page.getByRole("button", { name: "حذف نهائي" }).first().click();
+    await expect(page.getByText("حذف المنشور نهائيًا")).toBeVisible();
+
+    await page.getByRole("button", { name: "حذف نهائي" }).last().click();
+
+    // The post is gone for good: it does not come back on a reload.
+    await expect(
+      page.getByRole("heading", { name: "منشور يُحذف نهائيًا" }),
+    ).toHaveCount(0, { timeout: 20_000 });
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { name: "منشور يُحذف نهائيًا" }),
+    ).toHaveCount(0, { timeout: 20_000 });
+  });
 });
