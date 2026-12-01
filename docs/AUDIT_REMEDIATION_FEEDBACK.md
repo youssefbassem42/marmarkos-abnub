@@ -768,6 +768,24 @@ logos now behave like it.
 
 ---
 
+### The gates of the seventh wave
+
+| The gate | The result |
+|---|---|
+| The backend suite | **777 passed** (the two new tests of the hard delete among them) |
+| The coverage of the backend | **77.97 %** (the floor stays at 77.7 %) |
+| ruff + ruff format + mypy | clean (441 files) |
+| `alembic check` | *"No new upgrade operations detected"* (the scratch database `marmarkos_probe`, at the head `a7b8c9d0e1f2`) — **no migration is needed**: the hard delete changes no column |
+| The contract of the OpenAPI | **4650 cases, 0 failures** (uvicorn on 18099) — the new route answers 204 and the 403/404 of the manager rules |
+| The four contract guards | **143 passed** (the routes of the frontend, the schemas, the fields of the DTOs, the catalogue of the rules) |
+| The frontend | **83 files / 554 tests** (the four new tests of the wave among them) |
+| prettier + eslint + tsc + the build | clean |
+| `npm audit --audit-level=high` | **0 vulnerabilities** (the patch of the lock file: the spawner of the linter, the socket of the test browser and the router) |
+| `pip-audit` | no known vulnerability |
+| The end-to-end journeys | **17 passed** (the 13 of the platform and the 4 of the wave: the hard delete in a real browser and the three ways home) |
+
+---
+
 ---
 
 ## 5. How it was verified
@@ -864,6 +882,7 @@ Additional checks performed:
 |---|---|
 | **Rotate every production secret** (Neon, JWT ×2, attendance-PIN pepper, cron, Google OAuth, Cloudinary, Gmail, Brevo, Telegram) | Requires console access to each provider. Recipe R-01 in the audit report lists the rotation order and the blast radius of each secret |
 | **Empty `backend/.env`** | Must happen *after* the rotation, otherwise the application stops working |
+| **The real `CLOUDINARY_API_SECRET`** (the value in `backend/.env` and in the Vercel project repeats the API key) | The dashboard of Cloudinary (Settings → API keys) holds the secret; the platform now refuses the broken pair with a 503 that tells the truth, but no picture can be uploaded until the real secret is set |
 
 > Until this is done, the credentials on disk are still valid. This remains the **single highest-risk open item**.
 
