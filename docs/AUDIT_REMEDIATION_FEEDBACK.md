@@ -786,6 +786,114 @@ logos now behave like it.
 
 ---
 
+### 4.10 The eighth wave (2026-11-27) — the pictures of a removed post, and the post that belongs to its author
+
+Three notes from the owner after the seventh wave. Two of them are
+changes of the platform; the third one is a **fact** that the wave
+verified.
+
+#### The pictures of a removed post go with it
+
+The seventh wave removed the post and left its pictures in the storage
+of the provider. The owner closed that door:
+
+> *"post delete: we need to delete images from cloudinary too"*
+
+The platform keeps the **address** of a picture and not its identity
+there - that was the reason given in the seventh wave ("the platform
+keeps their addresses and not their identity there, so it cannot
+delete them"). The eighth wave reads the identity **from the
+address**, because the shape of the address that Cloudinary builds is
+known:
+
+```
+https://res.cloudinary.com/<cloud>/image/upload/v<version>/<folder>/<name>.<format>
+                                    └── the identity is what follows
+```
+
+| The rule of the removal | Why |
+|---|---|
+| Only the folders of the blog (`blog-covers`, `blog-images`) are touched | a picture of another site (a hotlinked one) and the **avatar of a member** are not ours to remove |
+| A picture that another post still shows **stays** | the removal of one post must not empty the pictures of another one |
+| A refusal of the service is written in the log, and the post is gone anyway | the truth of the platform is not the picture of a post that no longer exists - a broken credential must not keep a post alive |
+| **The archive keeps its pictures** | the archive can be undone (the post can be published again), so it must keep its face |
+
+The proof in the production: the avatar of the owner of the platform is
+still there (`avatars/...`) after the removal of a post ✗ — because the
+folder of the avatars is never touched ✓.
+
+#### The post belongs to the one who wrote it
+
+> *"post delete/archieve/editing/...etc is by post owner only, no one
+> can change anything only post owner, posts only allowed to post by
+> servant/admin this is an old rule keep it"*
+
+The old check was this:
+
+```python
+if actor.id != post.author_id and actor.role.name not in (RoleName.ADMIN, RoleName.SERVANT):
+    raise ForbiddenError(...)
+```
+
+The first condition asked about the author, the second about the role
+- and the second one was **always false** (the function above it had
+already refused everybody who is not an admin or a servant). The
+answer was therefore "yes" for every admin and every servant: the
+author of the post did not matter at all.
+
+The rule now asks one question: **are you the one who wrote it?** The
+right to *write* a post stays with the servants and the admins
+(BR-61, the old rule the owner asked to keep); the right to *change* a
+post belongs to its author alone (BR-62).
+
+| The action | Before | Now |
+|---|---|---|
+| Edit a post | the author, any admin, any servant | the author |
+| Publish / schedule a post | the author, any admin, any servant | the author |
+| Archive a post | the author, any admin, any servant | the author |
+| Remove a post for good | the author, any admin, any servant | the author |
+| **Read** a post | the author, any admin, any servant | unchanged - the administration sees every post |
+| **Write** a post | the servants and the admins | unchanged (BR-61) |
+
+#### The Cloudinary secret
+
+> *"cloudinary secret solved i changed secret value from vercel env and it's fine now"*
+
+**Verified in the production**: the probe of the upload answers `200`
+through the API **and** through the rewrite of the frontend, and the
+avatar of the owner of the platform is stored in Cloudinary
+(`https://res.cloudinary.com/rkboaxt9/image/upload/v1796163352/avatars/...`).
+The blocked item of the seventh wave is closed.
+
+#### The commits of the wave
+
+| The commit | The concern |
+|---|---|
+| `6c1055e` | the post belongs to the one who wrote it (the backend) |
+| `83b06dd` | the pictures of a removed post go with it (the backend) |
+| `a40ab72` | the buttons of a post belong to its author (the frontend) |
+
+---
+
+### The gates of the eighth wave
+
+| The gate | The result |
+|---|---|
+| The backend suite | **786 passed** (the nine new tests of the wave among them: the ownership of every action, the pictures that go with the post, the picture that another post still shows, the identity read from an address) |
+| The coverage of the backend | **77.95 %** (the floor stays at 77.7 %) |
+| ruff + ruff format + mypy | clean (441 files) |
+| `alembic check` | *"No new upgrade operations detected"* - **no migration is needed**: the removal of a picture changes no column |
+| The contract of the OpenAPI | **4650 cases, 0 failures** (uvicorn on 18099) - the new route answers 401 without a token, like every other protected route |
+| The four contract guards | **143 passed** (BR-62 and BR-100 are in the catalogue) |
+| The frontend | **83 files / 556 tests** (the ownership of the buttons and the Arabic sentence of the refusal among them) |
+| prettier + eslint + tsc + the build | clean |
+| `npm audit --audit-level=high` | **0 vulnerabilities** |
+| `pip-audit` | no known vulnerability |
+| The end-to-end journeys | **17 passed** (the 13 of the platform and the 4 of the blog) |
+| **The Cloudinary upload in the production** | **200** through the API and through the rewrite - the secret of the owner works |
+
+---
+
 ---
 
 ## 5. How it was verified
@@ -882,7 +990,6 @@ Additional checks performed:
 |---|---|
 | **Rotate every production secret** (Neon, JWT ×2, attendance-PIN pepper, cron, Google OAuth, Cloudinary, Gmail, Brevo, Telegram) | Requires console access to each provider. Recipe R-01 in the audit report lists the rotation order and the blast radius of each secret |
 | **Empty `backend/.env`** | Must happen *after* the rotation, otherwise the application stops working |
-| **The real `CLOUDINARY_API_SECRET`** (the value in `backend/.env` and in the Vercel project repeats the API key) | The dashboard of Cloudinary (Settings → API keys) holds the secret; the platform now refuses the broken pair with a 503 that tells the truth, but no picture can be uploaded until the real secret is set |
 
 > Until this is done, the credentials on disk are still valid. This remains the **single highest-risk open item**.
 

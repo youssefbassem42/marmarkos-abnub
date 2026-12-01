@@ -366,3 +366,17 @@ landing page.
 | The hard delete is a button of its own | The management of a post carries the archive (amber) and the hard delete (red) with its **own confirmation**, which says what goes with the post | `frontend/src/modules/blog/components/BlogPostManagement.tsx`, `frontend/src/modules/blog/pages/blog/BlogListPage.tsx` |
 | The way back to the landing page | The blog and the administration had no way home: the header of the administration, the page of the blog and the logo of the footer now lead to `/` | `frontend/src/components/layout/AdminTopbar.tsx`, `frontend/src/modules/blog/pages/blog/BlogListPage.tsx`, `frontend/src/components/layout/Footer.tsx` |
 | The logo is the way home | The logo of the footer and the logo of the administration are links to the landing page, like the logo of the header already was | `frontend/src/components/layout/Footer.tsx`, `frontend/src/components/layout/AdminSidebar.tsx` |
+
+## The eighth wave (2026-11-27) — the pictures of a removed post, and the post that belongs to its author
+
+Three notes from the owner after the seventh wave:
+
+> *"post delete: we need to delete images from cloudinary too"*
+> *"cloudinary secret solved i changed secret value from vercel env and it's fine now"*
+> *"post delete/archieve/editing/...etc is by post owner only, no one can change anything only post owner, posts only allowed to post by servant/admin this is an old rule keep it"*
+
+| The concern | What it is | Where it lives |
+|---|---|---|
+| The pictures of a removed post go with it | The hard delete removes the **files** of the pictures from Cloudinary, not only the addresses: the identity of a picture is read from its address (the shape Cloudinary builds is known), and only the folders of the blog are touched - a picture of another site and the avatar of a member are never ours to remove. A picture that another post still shows stays, and a refusal of the service is written in the log: the post is gone either way. **The archive keeps its pictures** - it can be published again, so it must keep its face (BR-100) | `backend/app/shared/infrastructure/services/image_upload.py`, `backend/app/modules/blog/application/commands/post_commands.py` |
+| The post belongs to the one who wrote it | The old rule let an admin or a servant change the post of another one (the check asked "is the actor an admin or a servant" and answered yes for every one of them, so the author did not matter). Now **only the author** may edit, publish, schedule, archive or remove a post; the administration still reads every post, and the right to write a post stays with the servants and the admins (BR-61, BR-62) | `backend/app/modules/blog/application/commands/post_commands.py` |
+| The buttons of a post belong to its author | The interface does not offer what the server refuses: the actions of a post are shown for the posts of the signed-in member alone, and the refusal of the server has its own Arabic sentence | `frontend/src/modules/blog/pages/blog/BlogListPage.tsx` |
