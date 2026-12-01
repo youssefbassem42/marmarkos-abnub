@@ -63,12 +63,8 @@ class BlogPost(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # The database carries the cascade (ON DELETE CASCADE): the hard
     # delete of a post removes its comments, their likes and its likes
     # in one statement instead of loading every row first (BR-100).
-    comments: Mapped[list["Comment"]] = relationship(
-        back_populates="post", passive_deletes=True
-    )
-    likes: Mapped[list["BlogPostLike"]] = relationship(
-        back_populates="post", passive_deletes=True
-    )
+    comments: Mapped[list["Comment"]] = relationship(back_populates="post", passive_deletes=True)
+    likes: Mapped[list["BlogPostLike"]] = relationship(back_populates="post", passive_deletes=True)
     categories: Mapped[list["BlogCategory"]] = relationship(
         secondary="blog_post_categories", back_populates="posts", passive_deletes=True
     )
